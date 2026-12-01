@@ -118,10 +118,10 @@
     --code-bg: rgba(255, 255, 255, 0.06);
     --code-inline: rgba(255, 255, 255, 0.10);
 
-    --mesh-1: rgba(58, 96, 220, 0.34);
-    --mesh-2: rgba(112, 74, 214, 0.28);
-    --mesh-3: rgba(196, 70, 128, 0.20);
-    --mesh-4: rgba(28, 150, 150, 0.22);
+    --mesh-1: rgba(58, 96, 220, 0.42);
+    --mesh-2: rgba(112, 74, 214, 0.36);
+    --mesh-3: rgba(196, 70, 128, 0.26);
+    --mesh-4: rgba(28, 150, 150, 0.28);
   }
 
   /* JS 없이도 기기 설정을 따르도록 (자동/미지정 상태의 CSS 폴백) */
@@ -154,10 +154,10 @@
       --thumb: rgba(255, 255, 255, 0.16);
       --code-bg: rgba(255, 255, 255, 0.06);
       --code-inline: rgba(255, 255, 255, 0.10);
-      --mesh-1: rgba(58, 96, 220, 0.34);
-      --mesh-2: rgba(112, 74, 214, 0.28);
-      --mesh-3: rgba(196, 70, 128, 0.20);
-      --mesh-4: rgba(28, 150, 150, 0.22);
+      --mesh-1: rgba(58, 96, 220, 0.42);
+      --mesh-2: rgba(112, 74, 214, 0.36);
+      --mesh-3: rgba(196, 70, 128, 0.26);
+      --mesh-4: rgba(28, 150, 150, 0.28);
     }
   }
 
@@ -193,7 +193,7 @@
   body, .topbar, .composer, .panel, .bubble, .iconbtn, input, textarea, select, .chip, .segmented {
     transition: background-color 0.28s ease, border-color 0.28s ease, color 0.28s ease, box-shadow 0.28s ease;
   }
-  button { font-family: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+  button { font-family: inherit; color: inherit; cursor: pointer; touch-action: manipulation; background-color: transparent; -webkit-appearance: none; appearance: none; }
   a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
   ::selection { background: var(--accent-soft); }
 
@@ -212,8 +212,9 @@
   .topbar {
     flex: 0 0 auto;
     display: flex; align-items: center; gap: 10px;
-    margin: calc(8px + env(safe-area-inset-top)) calc(9px + env(safe-area-inset-right)) 0 calc(9px + env(safe-area-inset-left));
-    padding: 8px 10px;
+    width: calc(100% - 18px); max-width: 948px;
+    margin: calc(8px + env(safe-area-inset-top)) auto 0;
+    padding: 8px calc(10px + env(safe-area-inset-right)) 8px calc(10px + env(safe-area-inset-left));
     border-radius: 22px;
     background-image: var(--glass-strong);
     border: 1px solid var(--glass-border);
@@ -246,6 +247,7 @@
   }
   select#modelSelect {
     -webkit-appearance: none; appearance: none;
+    background-color: transparent;
     max-width: 176px; min-width: 0;
     padding: 8px 24px 8px 11px;
     border: 1px solid var(--glass-border); border-radius: 13px;
@@ -408,8 +410,9 @@
   /* ---------- 입력창 ---------- */
   .composer {
     flex: 0 0 auto;
-    margin: 0 calc(9px + env(safe-area-inset-right)) calc(9px + env(safe-area-inset-bottom)) calc(9px + env(safe-area-inset-left));
-    padding: 8px;
+    width: calc(100% - 18px); max-width: 948px;
+    margin: 0 auto calc(9px + env(safe-area-inset-bottom));
+    padding: 8px calc(8px + env(safe-area-inset-right)) 8px calc(8px + env(safe-area-inset-left));
     border-radius: 26px;
     background-image: var(--glass);
     border: 1px solid var(--glass-border);
