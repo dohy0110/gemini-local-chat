@@ -1,0 +1,1594 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1014" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Gemini 채팅">
+<meta name="format-detection" content="telephone=no">
+<title>Gemini 로컬 채팅</title>
+<script>
+/* 화면이 그려지기 전에 테마를 먼저 정해 깜빡임을 막는다. 저장소 접근은 항상 try/catch. */
+(function () {
+  try {
+    var raw = window.localStorage.getItem('gemini-local-chat.v1');
+    var theme = raw ? (JSON.parse(raw).theme || 'auto') : 'auto';
+    var dark = theme === 'dark' || (theme === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+  } catch (e) {
+    try {
+      document.documentElement.setAttribute('data-theme', window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    } catch (e2) {}
+  }
+})();
+</script>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f4f6fa;
+    --bg-elev: #ffffff;
+    --fg: #16181d;
+    --fg-muted: #667085;
+    --line: #e3e6ec;
+    --accent: #3b6cf6;
+    --accent-soft: #e8eeff;
+    --user-bubble: #3b6cf6;
+    --user-fg: #ffffff;
+    --model-bubble: #ffffff;
+    --code-bg: rgba(16, 24, 40, 0.05);
+    --code-inline: rgba(16, 24, 40, 0.07);
+    --danger: #cf2f24;
+    --danger-bg: #fff2f0;
+    --danger-line: #ffd7d2;
+    --shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 8px 24px rgba(16, 24, 40, 0.06);
+  }
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0e1014;
+    --bg-elev: #171b22;
+    --fg: #e9edf4;
+    --fg-muted: #9aa4b4;
+    --line: #262c36;
+    --accent: #5b8cff;
+    --accent-soft: #1b2740;
+    --user-bubble: #2f5fe0;
+    --user-fg: #ffffff;
+    --model-bubble: #171b22;
+    --code-bg: rgba(255, 255, 255, 0.06);
+    --code-inline: rgba(255, 255, 255, 0.09);
+    --danger: #ff7a6b;
+    --danger-bg: #2a1613;
+    --danger-line: #4a2620;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 30px rgba(0, 0, 0, 0.35);
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", "Malgun Gothic", "Segoe UI", Roboto, sans-serif;
+    font-size: 16px; line-height: 1.55;
+    -webkit-text-size-adjust: 100%;
+    overscroll-behavior: none;
+  }
+  body { overflow: hidden; }
+  button { font-family: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+  a { color: var(--accent); }
+
+  /* ---------- 레이아웃 ---------- */
+  .app {
+    display: flex; flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    height: var(--app-h, 100dvh);
+    overflow: hidden;
+  }
+
+  /* ---------- 상단 바 ---------- */
+  .topbar {
+    flex: 0 0 auto;
+    display: flex; align-items: center; gap: 10px;
+    padding: calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 8px calc(12px + env(safe-area-inset-left));
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+  }
+  .brand { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1 1 auto; }
+  .logo {
+    flex: 0 0 auto; width: 30px; height: 30px; border-radius: 9px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 15px; font-weight: 800; color: #fff;
+    background: linear-gradient(135deg, #4f8bff, #7b5cff 55%, #e35b8a);
+  }
+  .brandtext { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+  .brandtext strong { font-size: 15px; font-weight: 700; letter-spacing: -0.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .brandtext small { font-size: 11.5px; color: var(--fg-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .topbar-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+
+  select#modelSelect {
+    max-width: 190px; min-width: 0;
+    padding: 7px 8px;
+    border: 1px solid var(--line); border-radius: 10px;
+    background: var(--bg-elev); color: var(--fg);
+    font-size: 16px; font-family: inherit;
+    text-overflow: ellipsis;
+  }
+  .iconbtn {
+    flex: 0 0 auto;
+    width: 38px; height: 38px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--bg-elev); color: var(--fg);
+    font-size: 16px; line-height: 1;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .iconbtn:hover { background: var(--accent-soft); }
+  .iconbtn:active { transform: scale(0.96); }
+
+  /* ---------- 대화 ---------- */
+  .chat {
+    flex: 1 1 auto; overflow-y: auto; overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    scroll-behavior: auto;
+    overscroll-behavior: contain;
+  }
+  .messages { max-width: 920px; margin: 0 auto; padding: 18px 14px 8px; }
+
+  .msg { display: flex; gap: 9px; margin: 0 0 14px; align-items: flex-start; }
+  .msg.user { flex-direction: row-reverse; }
+  .avatar {
+    flex: 0 0 28px; width: 28px; height: 28px; margin-top: 2px;
+    border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    font-size: 11.5px; font-weight: 700;
+    background: var(--bg-elev); border: 1px solid var(--line); color: var(--fg-muted);
+  }
+  .msg.user .avatar { background: var(--accent); border-color: transparent; color: #fff; }
+  .msg.error .avatar { background: var(--danger-bg); border-color: var(--danger-line); color: var(--danger); }
+  .bubble-wrap { max-width: 78%; min-width: 0; }
+  .bubble {
+    padding: 9px 14px; border-radius: 16px;
+    background: var(--model-bubble); border: 1px solid var(--line);
+    overflow-wrap: anywhere; word-break: break-word;
+    box-shadow: var(--shadow);
+  }
+  .msg.user .bubble { background: var(--user-bubble); color: var(--user-fg); border-color: transparent; border-bottom-right-radius: 6px; box-shadow: none; }
+  .msg.model .bubble { border-bottom-left-radius: 6px; }
+  .msg.error .bubble { background: var(--danger-bg); border-color: var(--danger-line); color: var(--danger); border-bottom-left-radius: 6px; box-shadow: none; }
+
+  .bubble p { margin: 0 0 8px; }
+  .bubble p:last-child { margin-bottom: 0; }
+  .bubble h3, .bubble h4, .bubble h5 { margin: 12px 0 6px; line-height: 1.35; }
+  .bubble h3 { font-size: 17px; }
+  .bubble h4 { font-size: 16px; }
+  .bubble h5 { font-size: 15px; }
+  .bubble ul, .bubble ol { margin: 6px 0 8px; padding-left: 20px; }
+  .bubble li { margin: 2px 0; }
+  .bubble blockquote { margin: 8px 0; padding: 2px 0 2px 10px; border-left: 3px solid var(--line); color: var(--fg-muted); }
+  .bubble hr { border: none; border-top: 1px solid var(--line); margin: 12px 0; }
+  .bubble a { word-break: break-all; }
+  .msg.user .bubble a { color: #eaf0ff; text-decoration: underline; }
+
+  .codeblock { margin: 8px 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--code-bg); }
+  .codebar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 3px 6px 3px 10px; border-bottom: 1px solid var(--line);
+    font-size: 11px; color: var(--fg-muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  .copybtn {
+    border: none; background: transparent; color: var(--fg-muted);
+    font-size: 11.5px; padding: 4px 7px; border-radius: 6px; font-family: inherit;
+  }
+  .copybtn:hover { background: var(--accent-soft); color: var(--accent); }
+  .codeblock pre { margin: 0; padding: 10px 12px; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .codeblock pre code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    font-size: 13px; line-height: 1.5; white-space: pre; background: none; padding: 0; border-radius: 0;
+  }
+  .bubble code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.9em; background: var(--code-inline); padding: 1px 5px; border-radius: 5px;
+  }
+  .msg.user .bubble code { background: rgba(255, 255, 255, 0.22); }
+
+  .caret {
+    display: inline-block; width: 7px; height: 15px; margin-left: 2px; vertical-align: -2px;
+    background: var(--accent); border-radius: 1px; animation: blink 1s steps(2, start) infinite;
+  }
+  @keyframes blink { to { visibility: hidden; } }
+  .typing { display: inline-flex; gap: 4px; align-items: center; padding: 2px 0; }
+  .typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--fg-muted); animation: bounce 1.1s infinite; }
+  .typing i:nth-child(2) { animation-delay: 0.15s; }
+  .typing i:nth-child(3) { animation-delay: 0.3s; }
+  @keyframes bounce { 0%, 60%, 100% { transform: translateY(0); opacity: 0.45; } 30% { transform: translateY(-4px); opacity: 1; } }
+
+  .retrybtn {
+    margin-top: 8px; padding: 5px 10px; border-radius: 8px;
+    border: 1px solid var(--danger-line); background: transparent; color: var(--danger);
+    font-size: 12.5px;
+  }
+
+  /* ---------- 환영 화면 ---------- */
+  .welcome { padding: 22px 4px 8px; }
+  .welcome h1 { font-size: 21px; margin: 0 0 6px; letter-spacing: -0.3px; }
+  .welcome p { margin: 0 0 14px; color: var(--fg-muted); font-size: 14px; }
+  .steps { margin: 0 0 16px; padding: 0; list-style: none; counter-reset: step; }
+  .steps li {
+    counter-increment: step; position: relative; padding: 0 0 10px 32px; font-size: 13.5px; color: var(--fg);
+  }
+  .steps li::before {
+    content: counter(step); position: absolute; left: 0; top: 1px;
+    width: 22px; height: 22px; border-radius: 50%;
+    background: var(--accent-soft); color: var(--accent);
+    font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+  }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    padding: 8px 12px; border-radius: 999px; font-size: 13px;
+    border: 1px solid var(--line); background: var(--bg-elev); color: var(--fg);
+  }
+  .chip:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* ---------- 입력창 ---------- */
+  .composer {
+    flex: 0 0 auto;
+    padding: 8px calc(12px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
+    background: var(--bg);
+    border-top: 1px solid var(--line);
+  }
+  .composer-box {
+    display: flex; align-items: flex-end; gap: 8px;
+    max-width: 920px; margin: 0 auto;
+    padding: 5px 5px 5px 12px;
+    background: var(--bg-elev); border: 1px solid var(--line); border-radius: 20px;
+    box-shadow: var(--shadow);
+  }
+  .composer-box:focus-within { border-color: var(--accent); }
+  #prompt {
+    flex: 1 1 auto; min-width: 0;
+    border: none; outline: none; background: transparent; color: var(--fg);
+    font-family: inherit; font-size: 16px; line-height: 1.45;
+    padding: 9px 0; margin: 0; resize: none;
+    max-height: 40vh;
+  }
+  #prompt::placeholder { color: var(--fg-muted); }
+  .sendbtn {
+    flex: 0 0 auto; width: 40px; height: 40px; border-radius: 50%;
+    border: none; background: var(--accent); color: #fff;
+    font-size: 17px; line-height: 1; display: flex; align-items: center; justify-content: center;
+  }
+  .sendbtn:disabled { opacity: 0.4; cursor: default; }
+  .sendbtn.stop { background: var(--danger); font-size: 13px; }
+  .hint {
+    max-width: 920px; margin: 6px auto 0; padding: 0 6px;
+    font-size: 11px; color: var(--fg-muted); text-align: center;
+    min-height: 14px;
+  }
+
+  /* ---------- 설정 패널 ---------- */
+  .scrim {
+    position: fixed; inset: 0; background: rgba(8, 10, 14, 0.42);
+    z-index: 20; opacity: 0; transition: opacity 0.2s ease;
+  }
+  .scrim.show { opacity: 1; }
+  .panel {
+    position: fixed; top: 0; right: 0; z-index: 21;
+    width: min(400px, 100%);
+    height: 100vh; height: 100dvh; height: var(--app-h, 100dvh);
+    display: flex; flex-direction: column;
+    background: var(--bg-elev); border-left: 1px solid var(--line);
+    transform: translateX(102%); transition: transform 0.24s cubic-bezier(0.22, 0.61, 0.36, 1);
+    box-shadow: -10px 0 30px rgba(0, 0, 0, 0.12);
+  }
+  .panel.open { transform: translateX(0); }
+  .panel-head {
+    flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between;
+    padding: calc(12px + env(safe-area-inset-top)) 14px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .panel-head h2 { margin: 0; font-size: 16px; }
+  .panel-body {
+    flex: 1 1 auto; overflow-y: auto; -webkit-overflow-scrolling: touch;
+    padding: 14px 16px calc(22px + env(safe-area-inset-bottom));
+  }
+  .field { margin: 0 0 20px; }
+  .field > label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+  .row { display: flex; gap: 8px; margin-bottom: 8px; }
+  .row > input {
+    flex: 1 1 auto; min-width: 0;
+    padding: 10px 11px; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--bg); color: var(--fg); font-family: inherit; font-size: 16px;
+  }
+  .row > input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  #systemPromptInput {
+    width: 100%; padding: 10px 11px; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--bg); color: var(--fg); font-family: inherit; font-size: 16px;
+    line-height: 1.5; resize: vertical; min-height: 72px;
+  }
+  #systemPromptInput:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .primarybtn, .ghostbtn, .dangerbtn {
+    padding: 9px 14px; border-radius: 10px; font-size: 14px; font-family: inherit;
+    border: 1px solid var(--line); background: var(--bg); color: var(--fg);
+  }
+  .primarybtn { background: var(--accent); border-color: transparent; color: #fff; font-weight: 600; }
+  .ghostbtn:hover { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .dangerbtn { color: var(--danger); border-color: var(--danger-line); background: var(--danger-bg); }
+  .wide { width: 100%; }
+  .help { margin: 6px 0 0; font-size: 11.5px; line-height: 1.5; color: var(--fg-muted); }
+  .segmented { display: flex; gap: 6px; }
+  .segmented button {
+    flex: 1 1 0; padding: 8px 6px; border-radius: 9px; font-size: 13px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--fg);
+  }
+  .segmented button[aria-pressed="true"] { background: var(--accent); border-color: transparent; color: #fff; font-weight: 600; }
+  .switch { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+  .switch input { width: 20px; height: 20px; accent-color: var(--accent); }
+  .savedflag { font-size: 11.5px; color: var(--accent); min-height: 15px; }
+
+  /* ---------- 좁은 화면 ---------- */
+  @media (max-width: 560px) {
+    .brandtext small { display: none; }
+    select#modelSelect { max-width: 132px; font-size: 16px; padding: 7px 6px; }
+    .messages { padding: 14px 12px 6px; }
+    .bubble-wrap { max-width: 86%; }
+    .msg { margin-bottom: 12px; }
+    .welcome h1 { font-size: 19px; }
+  }
+  @media (max-width: 380px) {
+    .brandtext strong { display: none; }
+    select#modelSelect { max-width: 118px; }
+  }
+  @media (min-width: 900px) {
+    .panel { width: 380px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .typing i, .caret { animation: none; }
+    .panel, .scrim { transition: none; }
+  }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<noscript>
+  <div style="padding:24px;font-family:sans-serif">이 채팅 앱은 JavaScript가 필요합니다. 브라우저 설정에서 JavaScript를 켜고 다시 열어 주세요.</div>
+</noscript>
+
+<div class="app" id="app">
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">G</span>
+      <span class="brandtext">
+        <strong>Gemini 로컬 채팅</strong>
+        <small id="statusText">API 키를 입력해 주세요</small>
+      </span>
+    </div>
+    <div class="topbar-actions">
+      <select id="modelSelect" aria-label="모델 선택" title="모델 선택"></select>
+      <button class="iconbtn" id="newChatBtn" type="button" aria-label="새 대화" title="새 대화">＋</button>
+      <button class="iconbtn" id="settingsBtn" type="button" aria-label="설정" title="설정">&#9881;</button>
+    </div>
+  </header>
+
+  <main class="chat" id="chat">
+    <div class="messages" id="messages" aria-live="polite"></div>
+  </main>
+
+  <div class="composer">
+    <div class="composer-box">
+      <textarea id="prompt" rows="1" placeholder="Gemini에게 물어보세요" aria-label="메시지 입력"
+        autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="send"></textarea>
+      <button class="sendbtn" id="sendBtn" type="button" aria-label="전송">&#8593;</button>
+    </div>
+    <p class="hint" id="hint">Enter 전송 · Shift+Enter 줄바꿈</p>
+  </div>
+</div>
+
+<div class="scrim" id="scrim" hidden></div>
+<aside class="panel" id="settingsPanel" aria-label="설정" aria-hidden="true">
+  <div class="panel-head">
+    <h2>설정</h2>
+    <button class="iconbtn" id="closeSettingsBtn" type="button" aria-label="닫기">&#10005;</button>
+  </div>
+  <div class="panel-body">
+    <section class="field">
+      <label for="apiKeyInput">Gemini API 키</label>
+      <div class="row">
+        <input type="password" id="apiKeyInput" placeholder="AIza..." autocomplete="off"
+          autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text">
+        <button class="ghostbtn" id="toggleKeyBtn" type="button">보기</button>
+      </div>
+      <div class="row">
+        <button class="primarybtn" id="saveKeyBtn" type="button">저장</button>
+        <button class="ghostbtn" id="clearKeyBtn" type="button">키 삭제</button>
+      </div>
+      <p class="savedflag" id="keyStatus"></p>
+      <p class="help">키 발급: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a><br>무료 티어로도 사용할 수 있습니다.</p>
+      <p class="help" id="storageNote"></p>
+    </section>
+
+    <section class="field">
+      <label for="systemPromptInput">시스템 프롬프트 (선택)</label>
+      <textarea id="systemPromptInput" rows="3" placeholder="예: 한국어로 간결하게 답해 줘."></textarea>
+      <p class="help">모든 대화에 공통으로 적용되는 지시문입니다. 비워 두면 적용되지 않습니다.</p>
+    </section>
+
+    <section class="field">
+      <label>화면 테마</label>
+      <div class="segmented" id="themeGroup">
+        <button type="button" data-theme-value="auto" aria-pressed="false">자동</button>
+        <button type="button" data-theme-value="light" aria-pressed="false">라이트</button>
+        <button type="button" data-theme-value="dark" aria-pressed="false">다크</button>
+      </div>
+    </section>
+
+    <section class="field">
+      <label class="switch"><input type="checkbox" id="streamToggle"><span>응답을 실시간으로 표시</span></label>
+    </section>
+
+    <section class="field">
+      <button class="ghostbtn wide" id="refreshModelsBtn" type="button">사용 가능한 모델 불러오기</button>
+      <p class="help" id="modelNote">지금은 기본 목록을 쓰고 있습니다.</p>
+    </section>
+
+    <section class="field">
+      <button class="dangerbtn wide" id="resetAllBtn" type="button">모든 설정 초기화</button>
+      <p class="help">키, 대화, 설정이 모두 지워집니다.</p>
+    </section>
+
+    <p class="help">이 파일은 로컬에서만 동작합니다. 키와 대화 내용은 이 브라우저(localStorage)에만 저장되고, 요청은 입력한 키로 Google Gemini API에만 전송됩니다.</p>
+  </div>
+</aside>
+
+<script>
+(function () {
+  'use strict';
+
+  /* =========================================================================
+     Gemini API 정보 (2026-12 확인: ai.google.dev 문서 + 실제 엔드포인트 응답)
+     - 엔드포인트: POST https://generativelanguage.googleapis.com/v1beta/models/{id}:generateContent
+     - 인증: x-goog-api-key 헤더 (file:// 에서도 CORS 프리플라이트 허용됨: allow-origin: null)
+     - 본문: { contents: [{role, parts:[{text}]}], systemInstruction?: {parts:[{text}]} }
+     - 무료 티어 제공 모델: gemini-3.8-flash, gemini-3.6-flash, gemini-3.5-flash-lite
+     - Gemini 3.6 이상은 샘플링 파라미터(창의성·확률 관련)를 무시하므로 아예 보내지 않는다.
+     - 안전 설정은 건드리지 않고 Google 기본값을 그대로 쓴다.
+     ========================================================================= */
+
+  var API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
+  var STORE_KEY = 'gemini-local-chat.v1';
+  var MAX_TURNS = 20;            /* 요청에 담을 최근 왕복 수 */
+  var MAX_INPUT_CHARS = 12000;   /* 한 번에 보낼 수 있는 입력 길이 */
+  var MAX_STORED_MESSAGES = 200;
+
+  var DEFAULT_MODELS = [
+    { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash' },
+    { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash' },
+    { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite' }
+  ];
+
+  /* ======================= PURE-START (테스트 대상 순수 함수) ======================= */
+
+  function escapeHtml(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  /* 대화 배열에서 API로 보낼 최근 구간만 남긴다. (에러 말풍선 제외, user로 시작) */
+  function trimHistory(messages, maxTurns) {
+    var limit = Math.max(2, (maxTurns || MAX_TURNS) * 2);
+    var src = [];
+    var i;
+    for (i = 0; i < (messages || []).length; i++) {
+      var m = messages[i];
+      if (!m || !m.text) continue;
+      if (m.role !== 'user' && m.role !== 'model') continue;
+      src.push({ role: m.role, text: String(m.text) });
+    }
+    var start = Math.max(0, src.length - limit);
+    while (start < src.length && src[start].role !== 'user') start++;
+    return src.slice(start);
+  }
+
+  function buildRequestBody(messages, systemPrompt) {
+    var contents = [];
+    var list = messages || [];
+    for (var i = 0; i < list.length; i++) {
+      var m = list[i];
+      if (!m || !m.text) continue;
+      contents.push({
+        role: m.role === 'model' ? 'model' : 'user',
+        parts: [{ text: String(m.text) }]
+      });
+    }
+    var body = { contents: contents };
+    var sp = String(systemPrompt == null ? '' : systemPrompt).replace(/^\s+|\s+$/g, '');
+    if (sp) {
+      body.systemInstruction = { parts: [{ text: sp }] };
+    }
+    return body;
+  }
+
+  /* generateContent / streamGenerateContent 응답 한 덩어리에서 필요한 값만 뽑는다. */
+  function extractCandidateInfo(payload) {
+    var result = { text: '', finishReason: '', blockReason: '', usage: null };
+    if (!payload || typeof payload !== 'object') return result;
+
+    if (payload.promptFeedback && payload.promptFeedback.blockReason) {
+      result.blockReason = String(payload.promptFeedback.blockReason);
+    }
+    var cands = payload.candidates;
+    if (cands && cands.length) {
+      var cand = cands[0] || {};
+      if (cand.finishReason && cand.finishReason !== 'FINISH_REASON_UNSPECIFIED') {
+        result.finishReason = String(cand.finishReason);
+      }
+      var parts = cand.content && cand.content.parts;
+      if (parts && parts.length) {
+        var buf = '';
+        for (var i = 0; i < parts.length; i++) {
+          var p = parts[i];
+          if (!p || p.thought === true) continue;   /* 사고 과정 조각은 표시하지 않는다 */
+          if (typeof p.text === 'string') buf += p.text;
+        }
+        result.text = buf;
+      }
+    }
+    if (payload.usageMetadata) result.usage = payload.usageMetadata;
+    return result;
+  }
+
+  function blockedReasonText(blockReason) {
+    if (blockReason === 'SAFETY') return 'Google 안전 정책상 이 요청에는 답할 수 없습니다. 표현을 바꿔 다시 시도해 주세요.';
+    if (blockReason === 'PROHIBITED_CONTENT') return '금지된 내용으로 분류되어 요청이 차단되었습니다.';
+    if (blockReason === 'BLOCKLIST') return '차단 목록에 포함된 표현이 있어 요청이 거부되었습니다.';
+    if (blockReason === 'OTHER') return '요청이 차단되었습니다. 다른 표현으로 다시 시도해 주세요.';
+    return '요청이 차단되었습니다 (' + (blockReason || '알 수 없음') + ').';
+  }
+
+  function finishReasonNote(finishReason) {
+    if (finishReason === 'MAX_TOKENS') return '응답이 길이 제한에 걸려 중간에 끊겼습니다.';
+    if (finishReason === 'SAFETY') return '안전 정책으로 응답이 중단되었습니다.';
+    if (finishReason === 'RECITATION') return '기존 저작물과 유사해 응답이 중단되었습니다.';
+    if (finishReason === 'LANGUAGE') return '지원하지 않는 언어로 판단되어 중단되었습니다.';
+    return '';
+  }
+
+  function shortRaw(text) {
+    var s = String(text || '').replace(/\s+/g, ' ').trim();
+    if (s.length > 180) s = s.slice(0, 180) + '…';
+    return s;
+  }
+
+  /* HTTP 상태 + 에러 본문 → 한국어 안내문 */
+  function describeApiError(status, payload) {
+    var code = Number(status) || 0;
+    var raw = '';
+    var reason = '';
+    if (payload && payload.error) {
+      if (payload.error.code) code = Number(payload.error.code) || code;
+      raw = String(payload.error.message || '');
+      var details = payload.error.details || [];
+      for (var i = 0; i < details.length; i++) {
+        if (details[i] && details[i].reason) { reason = String(details[i].reason); break; }
+      }
+    }
+    var tail = raw ? ' [' + shortRaw(raw) + ']' : '';
+
+    if (reason === 'API_KEY_INVALID' || /API key not valid/i.test(raw)) {
+      return 'API 키가 올바르지 않습니다. 설정에서 키를 다시 확인해 주세요.';
+    }
+    if (reason === 'API_KEY_EXPIRED' || /API key expired/i.test(raw)) {
+      return 'API 키가 만료되었습니다. AI Studio에서 새 키를 만들어 주세요.';
+    }
+    if (code === 400) {
+      return '요청을 처리하지 못했습니다(400). 모델을 다시 선택하거나 잠시 후 다시 시도해 주세요.' + tail;
+    }
+    if (code === 401) {
+      return 'API 키 인증에 실패했습니다(401). 키를 다시 저장해 주세요.' + tail;
+    }
+    if (code === 403) {
+      if (/SERVICE_DISABLED|is disabled|has not been used|not enabled/i.test(raw)) {
+        return '이 키의 Google 프로젝트에서 Gemini API가 사용 설정되지 않았습니다. AI Studio에서 키를 다시 만들어 주세요.' + tail;
+      }
+      return '이 키로는 요청이 허용되지 않았습니다(403). 무료 티어에서 쓸 수 없는 모델일 수 있으니 다른 모델을 선택해 보세요.' + tail;
+    }
+    if (code === 404) {
+      return '선택한 모델을 사용할 수 없습니다(404). 다른 모델을 선택해 주세요.' + tail;
+    }
+    if (code === 429) {
+      return '사용 한도를 넘었습니다(429). 무료 티어는 분당·하루 요청 수 제한이 있습니다. 잠시 기다리거나 다른 모델로 시도해 주세요. 한도는 모델마다 따로 적용됩니다.';
+    }
+    if (code === 500) {
+      return 'Gemini 서버에 일시적인 문제가 있습니다(500). 잠시 후 다시 시도해 주세요.';
+    }
+    if (code === 502 || code === 503) {
+      return '지금 Gemini 서버가 붐비고 있습니다(' + code + '). 잠시 후 다시 시도해 주세요.';
+    }
+    if (code === 0) {
+      return '네트워크에 연결하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.';
+    }
+    return '오류가 발생했습니다 (HTTP ' + code + ').' + tail;
+  }
+
+  /* GET /v1beta/models 응답 → 텍스트 생성이 가능한 모델 목록 */
+  function extractModelIds(payload) {
+    var out = [];
+    var models = payload && payload.models;
+    if (!models || !models.length) return out;
+    var seen = {};
+    for (var i = 0; i < models.length; i++) {
+      var m = models[i];
+      if (!m || !m.name) continue;
+      var methods = m.supportedGenerationMethods || [];
+      var canGenerate = false;
+      for (var j = 0; j < methods.length; j++) {
+        if (methods[j] === 'generateContent') { canGenerate = true; break; }
+      }
+      if (!canGenerate) continue;
+      var id = String(m.name).replace(/^models\//, '');
+      if (seen[id]) continue;
+      if (/(embedding|aqa|imagen|veo|tts|transcribe|live|native-audio|image)/i.test(id)) continue;
+      seen[id] = true;
+      var label = m.displayName ? String(m.displayName) : id;
+      out.push({ id: id, label: label });
+    }
+    return out;
+  }
+
+  /* --- 아주 작은 마크다운 렌더러 (HTML은 먼저 전부 이스케이프한다) --- */
+  function renderInline(escaped) {
+    var codes = [];
+    var s = escaped.replace(/`([^`\n]+)`/g, function (m, c) {
+      codes.push('<code>' + c + '</code>');
+      return '\u0001' + (codes.length - 1) + '\u0001';
+    });
+    s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/(^|[\s(>*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+    s = s.replace(/(^|[\s(>])_([^_\n]+)_(?![\w])/g, '$1<em>$2</em>');
+    s = s.replace(/(https?:\/\/[^\s<]*[^\s<.,)])/g, function (url) {
+      return '<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + url + '</a>';
+    });
+    s = s.replace(/\u0001(\d+)\u0001/g, function (m, idx) {
+      return codes[Number(idx)] || '';
+    });
+    return s;
+  }
+
+  function renderMarkdown(source) {
+    var blocks = [];
+    var text = String(source == null ? '' : source).replace(/\r\n?/g, '\n');
+
+    /* 닫히지 않은 코드 펜스(스트리밍 중)도 코드 블록으로 보이게 한다 */
+    var fences = text.match(/```/g);
+    if (fences && fences.length % 2 === 1) text += '\n```';
+
+    text = text.replace(/```([^\n`]*)\n?([\s\S]*?)```/g, function (m, lang, code) {
+      var language = String(lang || '').trim().toLowerCase();
+      blocks.push(
+        '<div class="codeblock"><div class="codebar"><span>' +
+        (language ? escapeHtml(language) : 'code') +
+        '</span><button type="button" class="copybtn">복사</button></div><pre><code>' +
+        escapeHtml(code.replace(/\n$/, '')) + '</code></pre></div>'
+      );
+      return '\u0000B' + (blocks.length - 1) + '\u0000';
+    });
+
+    var lines = escapeHtml(text).split('\n');
+    var out = [];
+    var para = [];
+    var listTag = '';
+
+    function flushPara() {
+      if (para.length) { out.push('<p>' + para.join('<br>') + '</p>'); para = []; }
+    }
+    function flushList() {
+      if (listTag) { out.push('</' + listTag + '>'); listTag = ''; }
+    }
+
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i];
+      var trimmed = line.replace(/^[ \t]+|[ \t]+$/g, '');
+      var m;
+
+      if (trimmed === '') { flushPara(); flushList(); continue; }
+
+      if ((m = /^\u0000B(\d+)\u0000$/.exec(trimmed)) !== null) {
+        flushPara(); flushList(); out.push(trimmed); continue;
+      }
+      if ((m = /^(#{1,3})\s+(.*)$/.exec(trimmed)) !== null) {
+        flushPara(); flushList();
+        var level = m[1].length + 2;
+        out.push('<h' + level + '>' + renderInline(m[2]) + '</h' + level + '>');
+        continue;
+      }
+      if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+        flushPara(); flushList(); out.push('<hr>'); continue;
+      }
+      if ((m = /^&gt;\s?(.*)$/.exec(trimmed)) !== null) {
+        flushPara(); flushList();
+        out.push('<blockquote>' + renderInline(m[1]) + '</blockquote>');
+        continue;
+      }
+      if ((m = /^[-*\u2022]\s+(.*)$/.exec(trimmed)) !== null) {
+        flushPara();
+        if (listTag !== 'ul') { flushList(); out.push('<ul>'); listTag = 'ul'; }
+        out.push('<li>' + renderInline(m[1]) + '</li>');
+        continue;
+      }
+      if ((m = /^\d+[.)]\s+(.*)$/.exec(trimmed)) !== null) {
+        flushPara();
+        if (listTag !== 'ol') { flushList(); out.push('<ol>'); listTag = 'ol'; }
+        out.push('<li>' + renderInline(m[1]) + '</li>');
+        continue;
+      }
+
+      flushList();
+      para.push(renderInline(line));
+    }
+    flushPara();
+    flushList();
+
+    return out.join('').replace(/\u0000B(\d+)\u0000/g, function (m, idx) {
+      return blocks[Number(idx)] || '';
+    });
+  }
+
+  /* --- SSE(streamGenerateContent?alt=sse) 파서 --- */
+  function createSseParser(onEvent) {
+    var buffer = '';
+    var dataLines = [];
+
+    function emit() {
+      if (!dataLines.length) return;
+      var data = dataLines.join('\n');
+      dataLines = [];
+      if (data === '[DONE]') return;
+      var obj = null;
+      try { obj = JSON.parse(data); } catch (e) { return; }
+      if (obj) onEvent(obj);
+    }
+
+    function processLine(line) {
+      if (line === '') { emit(); return; }
+      if (line.charAt(0) === ':') return;
+      var idx = line.indexOf(':');
+      var field = idx === -1 ? line : line.slice(0, idx);
+      var value = idx === -1 ? '' : line.slice(idx + 1);
+      if (value.charAt(0) === ' ') value = value.slice(1);
+      if (field === 'data') dataLines.push(value);
+    }
+
+    return {
+      push: function (chunk) {
+        buffer += String(chunk == null ? '' : chunk);
+        var nl;
+        while ((nl = buffer.indexOf('\n')) !== -1) {
+          var line = buffer.slice(0, nl);
+          buffer = buffer.slice(nl + 1);
+          if (line.charAt(line.length - 1) === '\r') line = line.slice(0, -1);
+          processLine(line);
+        }
+      },
+      flush: function () {
+        if (buffer) {
+          var last = buffer;
+          buffer = '';
+          if (last.charAt(last.length - 1) === '\r') last = last.slice(0, -1);
+          processLine(last);
+        }
+        emit();
+      }
+    };
+  }
+
+  /* ======================= PURE-END ======================= */
+
+  /* ---------------- 상태와 저장소 (iOS file:// 에서 막혀도 메모리로 동작) ---------------- */
+  var state = {
+    apiKey: '',
+    model: DEFAULT_MODELS[0].id,
+    models: DEFAULT_MODELS.slice(),
+    systemPrompt: '',
+    theme: 'auto',
+    streaming: true,
+    messages: []
+  };
+  var storageAvailable = true;
+
+  function storageGet(key) {
+    try { return window.localStorage.getItem(key); } catch (e) { return null; }
+  }
+  function storageSet(key, value) {
+    try { window.localStorage.setItem(key, value); return true; } catch (e) { return false; }
+  }
+  function storageRemove(key) {
+    try { window.localStorage.removeItem(key); return true; } catch (e) { return false; }
+  }
+
+  function loadState() {
+    var raw = storageGet(STORE_KEY);
+    if (!raw) return;
+    var saved;
+    try { saved = JSON.parse(raw); } catch (e) { return; }
+    if (!saved || typeof saved !== 'object') return;
+    if (typeof saved.apiKey === 'string') state.apiKey = saved.apiKey;
+    if (typeof saved.model === 'string' && saved.model) state.model = saved.model;
+    if (Array.isArray(saved.models) && saved.models.length) state.models = saved.models;
+    if (typeof saved.systemPrompt === 'string') state.systemPrompt = saved.systemPrompt;
+    if (saved.theme === 'light' || saved.theme === 'dark' || saved.theme === 'auto') state.theme = saved.theme;
+    if (typeof saved.streaming === 'boolean') state.streaming = saved.streaming;
+    if (Array.isArray(saved.messages)) {
+      state.messages = saved.messages.filter(function (m) {
+        return m && typeof m.text === 'string' && (m.role === 'user' || m.role === 'model');
+      }).slice(-MAX_STORED_MESSAGES);
+    }
+  }
+
+  function saveState() {
+    var payload = {
+      apiKey: state.apiKey,
+      model: state.model,
+      models: state.models,
+      systemPrompt: state.systemPrompt,
+      theme: state.theme,
+      streaming: state.streaming,
+      messages: state.messages.slice(-MAX_STORED_MESSAGES),
+      savedAt: Date.now()
+    };
+    var ok = false;
+    try { ok = storageSet(STORE_KEY, JSON.stringify(payload)); } catch (e) { ok = false; }
+    if (!ok && storageAvailable) {
+      storageAvailable = false;
+      updateStorageNote();
+    }
+  }
+
+  /* ---------------- DOM ---------------- */
+  var $ = function (id) { return document.getElementById(id); };
+  var appEl = $('app');
+  var chatEl = $('chat');
+  var messagesEl = $('messages');
+  var promptEl = $('prompt');
+  var sendBtn = $('sendBtn');
+  var hintEl = $('hint');
+  var statusEl = $('statusText');
+  var modelSelect = $('modelSelect');
+  var settingsPanel = $('settingsPanel');
+  var scrimEl = $('scrim');
+  var apiKeyInput = $('apiKeyInput');
+  var keyStatusEl = $('keyStatus');
+  var storageNoteEl = $('storageNote');
+  var systemPromptInput = $('systemPromptInput');
+  var streamToggle = $('streamToggle');
+  var modelNoteEl = $('modelNote');
+  var isTouch = false;
+  try {
+    isTouch = !!(window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches);
+  } catch (e) {}
+
+  var busy = false;
+  var controller = null;
+  var lastErrorText = '';
+
+  /* ---------------- 화면 크기 (iOS 키보드 대응) ---------------- */
+  function fitViewport() {
+    try {
+      var vv = window.visualViewport;
+      var h = vv ? vv.height : window.innerHeight;
+      if (h && h > 120) document.documentElement.style.setProperty('--app-h', Math.round(h) + 'px');
+    } catch (e) {}
+  }
+
+  /* ---------------- 테마 ---------------- */
+  function prefersDark() {
+    try { return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); } catch (e) { return false; }
+  }
+  function applyTheme() {
+    var dark = state.theme === 'dark' || (state.theme === 'auto' && prefersDark());
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    var buttons = document.querySelectorAll('#themeGroup button');
+    for (var i = 0; i < buttons.length; i++) {
+      buttons[i].setAttribute('aria-pressed', buttons[i].getAttribute('data-theme-value') === state.theme ? 'true' : 'false');
+    }
+  }
+
+  /* ---------------- 모델 선택 ---------------- */
+  function renderModelSelect() {
+    var list = state.models && state.models.length ? state.models : DEFAULT_MODELS;
+    var html = '';
+    var found = false;
+    for (var i = 0; i < list.length; i++) {
+      var m = list[i];
+      if (!m || !m.id) continue;
+      if (m.id === state.model) found = true;
+      html += '<option value="' + escapeHtml(m.id) + '">' + escapeHtml(m.label || m.id) + '</option>';
+    }
+    if (!found) html = '<option value="' + escapeHtml(state.model) + '">' + escapeHtml(state.model) + '</option>' + html;
+    modelSelect.innerHTML = html;
+    modelSelect.value = state.model;
+  }
+
+  /* ---------------- 상태 표시 ---------------- */
+  function updateStatus() {
+    if (busy) { statusEl.textContent = '응답을 만들고 있어요…'; return; }
+    if (!state.apiKey) { statusEl.textContent = 'API 키를 입력해 주세요'; return; }
+    var label = state.model;
+    for (var i = 0; i < state.models.length; i++) {
+      if (state.models[i].id === state.model) { label = state.models[i].label || state.model; break; }
+    }
+    statusEl.textContent = label + ' · 준비됨';
+  }
+
+  function updateStorageNote() {
+    if (!storageNoteEl) return;
+    if (storageAvailable) {
+      storageNoteEl.textContent = '키와 대화는 이 브라우저에 자동 저장됩니다.';
+    } else {
+      storageNoteEl.textContent = '이 브라우저에서는 자동 저장이 막혀 있어, 창을 닫으면 키와 대화가 사라집니다. (매번 다시 입력해야 합니다)';
+    }
+  }
+
+  function updateHint() {
+    if (isTouch) {
+      hintEl.textContent = '오른쪽 ↑ 버튼으로 전송 · Enter는 줄바꿈';
+      try { promptEl.setAttribute('enterkeyhint', 'enter'); } catch (e) {}
+    } else {
+      hintEl.textContent = 'Enter 전송 · Shift+Enter 줄바꿈';
+      try { promptEl.setAttribute('enterkeyhint', 'send'); } catch (e) {}
+    }
+  }
+
+  /* ---------------- 말풍선 ---------------- */
+  function buildWelcome() {
+    var wrap = document.createElement('div');
+    wrap.className = 'welcome';
+    var hasKey = !!state.apiKey;
+    var html =
+      '<h1>Gemini 로컬 채팅</h1>' +
+      '<p>이 파일 하나로 브라우저에서 바로 Gemini와 대화합니다. 설치할 것도, 서버도 필요 없습니다.</p>';
+    if (!hasKey) {
+      html +=
+        '<ol class="steps">' +
+        '<li><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a> 에서 무료 API 키를 만듭니다.</li>' +
+        '<li>오른쪽 위 <strong>&#9881;</strong> 설정을 열어 키를 붙여넣고 저장합니다.</li>' +
+        '<li>아래에 질문을 적으면 바로 답이 옵니다.</li>' +
+        '</ol>' +
+        '<p><button class="primarybtn" id="welcomeOpenSettings" type="button">설정 열기</button></p>';
+    }
+    html +=
+      '<div class="chips">' +
+      '<button class="chip" type="button" data-fill="요즘 읽을 만한 책 세 권만 추천해 줘.">책 추천</button>' +
+      '<button class="chip" type="button" data-fill="이 코드가 왜 느린지 알려 줘: ">코드 질문</button>' +
+      '<button class="chip" type="button" data-fill="내일 하루 일정 짜는 걸 도와줘.">일정 정리</button>' +
+      '</div>';
+    wrap.innerHTML = html;
+    return wrap;
+  }
+
+  function appendMessage(msg) {
+    var row = document.createElement('div');
+    var role = msg.role === 'user' ? 'user' : (msg.role === 'error' ? 'error' : 'model');
+    row.className = 'msg ' + role;
+
+    var avatar = document.createElement('div');
+    avatar.className = 'avatar';
+    avatar.textContent = role === 'user' ? '나' : (role === 'error' ? '!' : 'G');
+
+    var bubbleWrap = document.createElement('div');
+    bubbleWrap.className = 'bubble-wrap';
+
+    var bubble = document.createElement('div');
+    bubble.className = 'bubble';
+
+    var body = document.createElement('div');
+    body.className = 'body';
+    if (!msg.text && role === 'model' && msg.streaming) {
+      body.innerHTML = '<span class="typing"><i></i><i></i><i></i></span>';
+    } else {
+      body.innerHTML = renderMarkdown(msg.text);
+    }
+
+    bubble.appendChild(body);
+    if (role === 'error') {
+      var retry = document.createElement('button');
+      retry.type = 'button';
+      retry.className = 'retrybtn';
+      retry.textContent = '다시 시도';
+      retry.addEventListener('click', function () {
+        removeLastError();
+        generate();
+      });
+      bubble.appendChild(retry);
+    }
+
+    bubbleWrap.appendChild(bubble);
+    row.appendChild(avatar);
+    row.appendChild(bubbleWrap);
+    messagesEl.appendChild(row);
+
+    return { row: row, body: body, bubble: bubble };
+  }
+
+  function renderAll() {
+    messagesEl.innerHTML = '';
+    if (!state.messages.length) {
+      messagesEl.appendChild(buildWelcome());
+    } else {
+      for (var i = 0; i < state.messages.length; i++) appendMessage(state.messages[i]);
+    }
+    scrollToBottom(true);
+  }
+
+  function nearBottom() {
+    return (chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight) < 140;
+  }
+  function scrollToBottom(force) {
+    if (force || nearBottom()) {
+      chatEl.scrollTop = chatEl.scrollHeight;
+    }
+  }
+
+  /* ---------------- 복사 ---------------- */
+  function legacyCopy(text) {
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-2000px';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0, ta.value.length);
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    } catch (e) {}
+  }
+  function copyText(text, btn) {
+    function done() {
+      if (!btn) return;
+      var old = btn.textContent;
+      btn.textContent = '복사됨';
+      setTimeout(function () { btn.textContent = old; }, 1200);
+    }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { legacyCopy(text); done(); });
+        return;
+      }
+    } catch (e) {}
+    legacyCopy(text);
+    done();
+  }
+
+  messagesEl.addEventListener('click', function (ev) {
+    var node = ev.target;
+    while (node && node !== messagesEl && !(node.classList && node.classList.contains('copybtn'))) {
+      node = node.parentNode;
+    }
+    if (!node || node === messagesEl) return;
+    var block = node.parentNode ? node.parentNode.parentNode : null;
+    var codeEl = block ? block.querySelector('code') : null;
+    if (codeEl) copyText(codeEl.textContent, node);
+  });
+
+  messagesEl.addEventListener('click', function (ev) {
+    var node = ev.target;
+    if (node && node.id === 'welcomeOpenSettings') { openSettings(); return; }
+    if (node && node.classList && node.classList.contains('chip')) {
+      var fill = node.getAttribute('data-fill');
+      if (fill) {
+        promptEl.value = fill;
+        autosize();
+        promptEl.focus();
+      }
+    }
+  });
+
+  /* ---------------- 입력창 ---------------- */
+  function autosize() {
+    try {
+      promptEl.style.height = 'auto';
+      var max = Math.round((window.innerHeight || 600) * 0.34);
+      var next = Math.min(promptEl.scrollHeight, max);
+      promptEl.style.height = next + 'px';
+    } catch (e) {}
+  }
+  function syncSendButton() {
+    if (busy) {
+      sendBtn.classList.add('stop');
+      sendBtn.textContent = '\u25A0';
+      sendBtn.disabled = false;
+      sendBtn.setAttribute('aria-label', '응답 중지');
+      return;
+    }
+    sendBtn.classList.remove('stop');
+    sendBtn.textContent = '\u2191';
+    sendBtn.disabled = promptEl.value.trim().length === 0;
+    sendBtn.setAttribute('aria-label', '전송');
+  }
+
+  promptEl.addEventListener('input', function () {
+    autosize();
+    syncSendButton();
+  });
+
+  promptEl.addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Enter') return;
+    if (ev.isComposing || ev.keyCode === 229) return;   /* 한글 조합 중 */
+    if (ev.shiftKey) return;                            /* 줄바꿈 */
+    if (isTouch && !(ev.metaKey || ev.ctrlKey)) return; /* 아이폰: Enter는 줄바꿈, 전송은 버튼 */
+    ev.preventDefault();
+    send();
+  });
+
+  promptEl.addEventListener('focus', function () {
+    setTimeout(function () { scrollToBottom(true); }, 260);
+  });
+
+  sendBtn.addEventListener('click', function () {
+    if (busy) {
+      abortGeneration();
+      return;
+    }
+    send();
+  });
+
+  /* ---------------- 설정 패널 ---------------- */
+  var autoOpenedSettings = false;
+
+  function openSettings() {
+    apiKeyInput.value = state.apiKey;
+    systemPromptInput.value = state.systemPrompt;
+    updateStorageNote();
+    scrimEl.hidden = false;
+    requestAnimationFrame(function () { scrimEl.classList.add('show'); });
+    settingsPanel.classList.add('open');
+    settingsPanel.setAttribute('aria-hidden', 'false');
+  }
+  function closeSettings() {
+    settingsPanel.classList.remove('open');
+    settingsPanel.setAttribute('aria-hidden', 'true');
+    scrimEl.classList.remove('show');
+    setTimeout(function () { scrimEl.hidden = true; }, 220);
+  }
+
+  $('settingsBtn').addEventListener('click', openSettings);
+  $('closeSettingsBtn').addEventListener('click', closeSettings);
+  scrimEl.addEventListener('click', closeSettings);
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape') closeSettings();
+  });
+
+  function setKeyStatus(text, isWarn) {
+    keyStatusEl.textContent = text;
+    keyStatusEl.style.color = isWarn ? 'var(--danger)' : 'var(--accent)';
+  }
+
+  function saveKey() {
+    var key = apiKeyInput.value.replace(/\s+/g, '');
+    if (!key) { setKeyStatus('키를 입력해 주세요.', true); return; }
+    if (key.length < 20) { setKeyStatus('키가 너무 짧습니다. 다시 확인해 주세요.', true); return; }
+    state.apiKey = key;
+    apiKeyInput.value = key;
+    saveState();
+    setKeyStatus('키를 저장했습니다.', false);
+    updateStatus();
+    renderAll();
+    if (autoOpenedSettings) {
+      autoOpenedSettings = false;
+      closeSettings();
+      setTimeout(function () {
+        promptEl.focus();
+        autosize();
+      }, 240);
+    }
+  }
+
+  $('saveKeyBtn').addEventListener('click', saveKey);
+  apiKeyInput.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter') { ev.preventDefault(); saveKey(); }
+  });
+  $('toggleKeyBtn').addEventListener('click', function () {
+    var showing = apiKeyInput.type === 'text';
+    apiKeyInput.type = showing ? 'password' : 'text';
+    this.textContent = showing ? '보기' : '숨기기';
+  });
+  $('clearKeyBtn').addEventListener('click', function () {
+    state.apiKey = '';
+    apiKeyInput.value = '';
+    saveState();
+    setKeyStatus('키를 지웠습니다.', false);
+    updateStatus();
+    renderAll();
+  });
+
+  systemPromptInput.addEventListener('input', function () {
+    state.systemPrompt = systemPromptInput.value;
+    saveState();
+  });
+
+  streamToggle.addEventListener('change', function () {
+    state.streaming = !!streamToggle.checked;
+    saveState();
+  });
+
+  var themeGroup = $('themeGroup');
+  themeGroup.addEventListener('click', function (ev) {
+    var btn = ev.target;
+    if (!btn || !btn.getAttribute) return;
+    var value = btn.getAttribute('data-theme-value');
+    if (!value) return;
+    state.theme = value;
+    applyTheme();
+    saveState();
+  });
+
+  $('refreshModelsBtn').addEventListener('click', function () {
+    refreshModels(this);
+  });
+
+  $('resetAllBtn').addEventListener('click', function () {
+    if (!window.confirm('API 키, 대화 내용, 모든 설정을 지울까요?')) return;
+    state.apiKey = '';
+    state.model = DEFAULT_MODELS[0].id;
+    state.models = DEFAULT_MODELS.slice();
+    state.systemPrompt = '';
+    state.theme = 'auto';
+    state.streaming = true;
+    state.messages = [];
+    storageRemove(STORE_KEY);
+    apiKeyInput.value = '';
+    systemPromptInput.value = '';
+    streamToggle.checked = true;
+    renderModelSelect();
+    applyTheme();
+    renderAll();
+    updateStatus();
+    setKeyStatus('초기화했습니다.', false);
+    syncSendButton();
+  });
+
+  $('newChatBtn').addEventListener('click', function () {
+    if (state.messages.length && !window.confirm('지금 대화를 지우고 새로 시작할까요?')) return;
+    state.messages = [];
+    saveState();
+    renderAll();
+    promptEl.value = '';
+    autosize();
+    syncSendButton();
+    promptEl.focus();
+  });
+
+  modelSelect.addEventListener('change', function () {
+    state.model = modelSelect.value;
+    saveState();
+    updateStatus();
+  });
+
+  /* ---------------- 모델 목록 새로고침 ---------------- */
+  function refreshModels(btn) {
+    if (!state.apiKey) { modelNoteEl.textContent = '먼저 API 키를 저장해 주세요.'; return; }
+    btn.disabled = true;
+    modelNoteEl.textContent = '모델 목록을 불러오는 중…';
+    fetch(API_BASE + '/models?pageSize=200', {
+      method: 'GET',
+      headers: { 'x-goog-api-key': state.apiKey }
+    }).then(function (res) {
+      if (!res.ok) {
+        return res.json().catch(function () { return null; }).then(function (payload) {
+          throw new Error(describeApiError(res.status, payload));
+        });
+      }
+      return res.json();
+    }).then(function (payload) {
+      var list = extractModelIds(payload);
+      if (!list.length) {
+        modelNoteEl.textContent = '이 키로 쓸 수 있는 텍스트 모델을 찾지 못했습니다. 기본 목록을 그대로 씁니다.';
+        return;
+      }
+      state.models = list;
+      if (!list.some(function (m) { return m.id === state.model; })) state.model = list[0].id;
+      renderModelSelect();
+      saveState();
+      updateStatus();
+      modelNoteEl.textContent = list.length + '개 모델을 불러왔습니다. 목록에서 골라 쓰세요.';
+    }).catch(function (err) {
+      modelNoteEl.textContent = (err && err.message) ? err.message : '모델 목록을 불러오지 못했습니다.';
+    }).then(function () {
+      btn.disabled = false;
+    });
+  }
+
+  /* ---------------- 전송 / 생성 ---------------- */
+  function setBusy(value) {
+    busy = value;
+    syncSendButton();
+    updateStatus();
+    promptEl.disabled = false;
+  }
+
+  function supportsStreaming() {
+    return typeof window.ReadableStream !== 'undefined' &&
+           typeof window.TextDecoder !== 'undefined' &&
+           typeof window.fetch === 'function';
+  }
+
+  function removeLastError() {
+    var last = state.messages[state.messages.length - 1];
+    if (last && last.role === 'error') {
+      state.messages.pop();
+      var lastEl = messagesEl.lastElementChild;
+      if (lastEl) messagesEl.removeChild(lastEl);
+    }
+  }
+
+  function send() {
+    var text = promptEl.value.replace(/\s+$/, '');
+    if (!text || busy) return;
+    if (text.length > MAX_INPUT_CHARS) {
+      window.alert('한 번에 보낼 수 있는 길이를 넘었습니다. (' + MAX_INPUT_CHARS.toLocaleString('ko-KR') + '자까지)');
+      return;
+    }
+    if (!state.apiKey) {
+      autoOpenedSettings = true;
+      openSettings();
+      setKeyStatus('먼저 API 키를 저장해 주세요.', true);
+      return;
+    }
+    removeLastError();
+    if (!state.messages.length) messagesEl.innerHTML = '';
+
+    state.messages.push({ role: 'user', text: text, ts: Date.now() });
+    appendMessage(state.messages[state.messages.length - 1]);
+    promptEl.value = '';
+    autosize();
+    syncSendButton();
+    scrollToBottom(true);
+    generate();
+  }
+
+  function abortGeneration() {
+    if (controller) {
+      try { controller.abort(); } catch (e) {}
+    }
+  }
+
+  function generate() {
+    if (busy) return;
+    var history = trimHistory(state.messages, MAX_TURNS);
+    if (!history.length) return;
+
+    setBusy(true);
+    lastErrorText = '';
+
+    var assistant = { role: 'model', text: '', ts: Date.now(), streaming: true };
+    state.messages.push(assistant);
+    var ref = appendMessage(assistant);
+    scrollToBottom(true);
+
+    var stream = !!state.streaming && supportsStreaming();
+    var url = API_BASE + '/models/' + encodeURIComponent(state.model) + ':generateContent' + (stream ? '?alt=sse' : '');
+    var body = buildRequestBody(history, state.systemPrompt);
+    var gotText = false;
+    var finishReason = '';
+    var usage = null;
+    var note = '';
+
+    var pendingUpdate = null;
+    function paint(force) {
+      if (pendingUpdate && !force) return;
+      if (pendingUpdate) { clearTimeout(pendingUpdate); pendingUpdate = null; }
+      pendingUpdate = setTimeout(function () {
+        pendingUpdate = null;
+        var html = renderMarkdown(assistant.text);
+        if (assistant.streaming) html += '<span class="caret"></span>';
+        if (!html) html = '<span class="typing"><i></i><i></i><i></i></span>';
+        ref.body.innerHTML = html;
+        scrollToBottom(false);
+      }, 60);
+    }
+
+    controller = new AbortController();
+
+    var options = {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': state.apiKey
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+      mode: 'cors',
+      cache: 'no-store'
+    };
+
+    fetch(url, options).then(function (res) {
+      if (!res.ok) {
+        return res.json().catch(function () { return null; }).then(function (payload) {
+          var err = new Error(describeApiError(res.status, payload));
+          err.isApiError = true;
+          throw err;
+        });
+      }
+      var handleEvent = function (obj) {
+        if (obj && obj.error) {
+          var e = new Error(describeApiError(obj.error.code, obj));
+          e.isApiError = true;
+          throw e;
+        }
+        var info = extractCandidateInfo(obj);
+        if (info.blockReason && !assistant.blocked) {
+          assistant.blocked = true;
+          note = blockedReasonText(info.blockReason);
+        }
+        if (info.text) { gotText = true; assistant.text += info.text; paint(false); }
+        if (info.finishReason) finishReason = info.finishReason;
+        if (info.usage) usage = info.usage;
+      };
+
+      if (stream) {
+        var parser = createSseParser(handleEvent);
+        if (res.body && res.body.getReader) {
+          var reader = res.body.getReader();
+          var decoder = new TextDecoder('utf-8');
+          var pump = function () {
+            return reader.read().then(function (chunk) {
+              if (chunk.done) {
+                parser.push(decoder.decode());
+                parser.flush();
+                return;
+              }
+              parser.push(decoder.decode(chunk.value, { stream: true }));
+              return pump();
+            });
+          };
+          return pump();
+        }
+        /* getReader가 없는 브라우저: SSE 본문을 한 번에 받아 파싱 */
+        return res.text().then(function (text) {
+          parser.push(text);
+          parser.flush();
+        });
+      }
+      /* 스트리밍을 끈 경우: 일반 응답 */
+      return res.json().then(function (data) {
+        handleEvent(data);
+      });
+    }).then(function () {
+      assistant.streaming = false;
+      delete assistant.streaming;
+      if (assistant.blocked) {
+        assistant.role = 'error';
+        assistant.text = note || blockedReasonText('');
+        ref.row.className = 'msg error';
+        var retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'retrybtn';
+        retry.textContent = '문구 바꿔 다시 시도';
+        retry.addEventListener('click', function () {
+          removeLastError();
+          generate();
+        });
+        ref.bubble.appendChild(retry);
+        ref.body.innerHTML = renderMarkdown(assistant.text);
+      } else if (!gotText) {
+        assistant.role = 'error';
+        assistant.text = '응답이 비어 있습니다. 모델을 바꾸거나 다시 시도해 주세요.';
+        ref.row.className = 'msg error';
+        ref.body.innerHTML = renderMarkdown(assistant.text);
+        var retryEmpty = document.createElement('button');
+        retryEmpty.type = 'button';
+        retryEmpty.className = 'retrybtn';
+        retryEmpty.textContent = '다시 시도';
+        retryEmpty.addEventListener('click', function () {
+          removeLastError();
+          generate();
+        });
+        ref.bubble.appendChild(retryEmpty);
+      } else {
+        var extra = finishReasonNote(finishReason);
+        if (extra) {
+          assistant.text += '\n\n_' + extra + '_';
+        }
+        ref.body.innerHTML = renderMarkdown(assistant.text);
+      }
+      if (usage && usage.totalTokenCount) assistant.usage = usage;
+      saveState();
+      finish();
+    }).catch(function (err) {
+      var aborted = err && (err.name === 'AbortError' || /aborted/i.test(String(err.message)));
+      assistant.streaming = false;
+
+      if (aborted) {
+        if (assistant.text) {
+          assistant.text += '\n\n_(중지됨)_';
+          ref.body.innerHTML = renderMarkdown(assistant.text);
+        } else {
+          state.messages.pop();
+          if (ref.row.parentNode) ref.row.parentNode.removeChild(ref.row);
+        }
+        saveState();
+        finish();
+        return;
+      }
+
+      var message = (err && err.message) ? err.message : '알 수 없는 오류가 발생했습니다.';
+      if (!err || !err.isApiError) {
+        if (/Failed to fetch|NetworkError|Load failed|Network request failed/i.test(String(message))) {
+          message = 'API에 연결하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요. 브라우저가 로컬 파일의 요청을 막는 경우 Chrome에서 열면 대개 해결됩니다.';
+        }
+      }
+      lastErrorText = message;
+
+      state.messages.pop();
+      if (ref.row.parentNode) ref.row.parentNode.removeChild(ref.row);
+
+      /* 부분 응답이 있으면 남기고, 오류 말풍선을 붙인다 */
+      if (assistant.text) {
+        state.messages.push({ role: 'model', text: assistant.text + '\n\n_' + message + '_', ts: Date.now() });
+      }
+      var errorMsg = { role: 'error', text: message, ts: Date.now() };
+      state.messages.push(errorMsg);
+      appendMessage(errorMsg);
+      saveState();
+      finish();
+      scrollToBottom(true);
+    });
+
+    function finish() {
+      if (pendingUpdate) { clearTimeout(pendingUpdate); pendingUpdate = null; }
+      controller = null;
+      setBusy(false);
+      syncSendButton();
+    }
+  }
+
+  /* ---------------- 시작 ---------------- */
+  function boot() {
+    loadState();
+    renderModelSelect();
+    streamToggle.checked = state.streaming;
+    applyTheme();
+    updateStorageNote();
+    updateHint();
+    renderAll();
+    updateStatus();
+    syncSendButton();
+    autosize();
+
+    if (!state.apiKey) {
+      setTimeout(function () { autoOpenedSettings = true; openSettings(); }, 400);
+    }
+
+    fitViewport();
+    window.addEventListener('resize', fitViewport);
+    window.addEventListener('orientationchange', function () { setTimeout(fitViewport, 200); });
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', fitViewport);
+    }
+    try {
+      window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () {
+        if (state.theme === 'auto') applyTheme();
+      });
+    } catch (e) {}
+
+    if (!supportsStreaming()) {
+      /* 아주 오래된 브라우저: 스트리밍 자동 해제 */
+      state.streaming = false;
+      streamToggle.checked = false;
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+})();
+</script>
+</body>
+</html>
