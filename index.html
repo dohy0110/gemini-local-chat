@@ -265,6 +265,44 @@
     min-height: 14px;
   }
 
+  /* ---------- 사진 첨부 ---------- */
+  .attachbtn {
+    flex: 0 0 auto; width: 40px; height: 40px; border-radius: 50%;
+    border: none; background: transparent; color: var(--fg-muted);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .attachbtn:hover { background: var(--accent-soft); color: var(--accent); }
+  .attachbtn:disabled { opacity: 0.4; }
+  .attach-strip {
+    max-width: 920px; margin: 0 auto 8px; padding: 0 2px;
+    display: flex; gap: 8px; overflow-x: auto; -webkit-overflow-scrolling: touch;
+  }
+  .attach-strip[hidden] { display: none; }
+  .attach-item {
+    position: relative; flex: 0 0 auto; width: 62px; height: 62px;
+    border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: var(--bg-elev);
+  }
+  .attach-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .attach-item .loading {
+    display: flex; align-items: center; justify-content: center;
+    width: 100%; height: 100%; font-size: 13px; color: var(--fg-muted);
+  }
+  .attach-x {
+    position: absolute; top: 2px; right: 2px; width: 20px; height: 20px; padding: 0;
+    border: none; border-radius: 50%; background: rgba(16, 18, 22, 0.72); color: #fff;
+    font-size: 13px; line-height: 1; display: flex; align-items: center; justify-content: center;
+  }
+  .attach-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .attach-img {
+    max-width: 100%; max-height: 260px; border-radius: 10px; display: block;
+    object-fit: contain; background: rgba(0, 0, 0, 0.04);
+  }
+  .attach-missing {
+    padding: 7px 10px; border-radius: 8px; font-size: 12px;
+    background: var(--code-bg); color: var(--fg-muted);
+  }
+  .composer.dragover .composer-box { border-color: var(--accent); background: var(--accent-soft); }
+
   /* ---------- 설정 패널 ---------- */
   .scrim {
     position: fixed; inset: 0; background: rgba(8, 10, 14, 0.42);
@@ -373,12 +411,20 @@
     <div class="messages" id="messages" aria-live="polite"></div>
   </main>
 
-  <div class="composer">
+  <div class="composer" id="composer">
+    <div class="attach-strip" id="attachStrip" hidden></div>
     <div class="composer-box">
-      <textarea id="prompt" rows="1" placeholder="Gemini에게 물어보세요" aria-label="메시지 입력"
+      <button class="attachbtn" id="attachBtn" type="button" aria-label="사진 첨부" title="사진 첨부">
+        <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.3l1.1-1.7A1.5 1.5 0 0 1 9.2 3.6h5.6a1.5 1.5 0 0 1 1.3.7L17.2 6h1.3A2.5 2.5 0 0 1 21 8.5v8A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5z"></path>
+          <circle cx="12" cy="12.5" r="3.6"></circle>
+        </svg>
+      </button>
+      <textarea id="prompt" rows="1" placeholder="Gemini에게 물어보세요 (사진도 보낼 수 있어요)" aria-label="메시지 입력"
         autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="send"></textarea>
       <button class="sendbtn" id="sendBtn" type="button" aria-label="전송">&#8593;</button>
     </div>
+    <input type="file" id="fileInput" accept="image/*" multiple hidden>
     <p class="hint" id="hint">Enter 전송 · Shift+Enter 줄바꿈</p>
   </div>
 </div>
@@ -428,6 +474,7 @@
     <section class="field">
       <button class="ghostbtn wide" id="refreshModelsBtn" type="button">사용 가능한 모델 불러오기</button>
       <p class="help" id="modelNote">지금은 기본 목록을 쓰고 있습니다.</p>
+      <p class="help">사진을 붙여 분석하거나 질문하는 건 무료로 됩니다. 다만 이미지 생성·편집(나노 바나나 계열) 모델은 Google 무료 등급에서 제공되지 않아 목록에 넣지 않았습니다.</p>
     </section>
 
     <section class="field">
@@ -448,7 +495,11 @@
      - 엔드포인트: POST https://generativelanguage.googleapis.com/v1beta/models/{id}:generateContent
      - 인증: x-goog-api-key 헤더 (file:// 에서도 CORS 프리플라이트 허용됨: allow-origin: null)
      - 본문: { contents: [{role, parts:[{text}]}], systemInstruction?: {parts:[{text}]} }
+     - 사진 입력: parts에 { inlineData: { mimeType, data(base64) } } 로 함께 보낸다. gemini-3.8-flash는 이미지 입력 지원(모델 카드), 무료 티어 입력 무료.
+     - 이미지 생성·편집(nano banana 계열: gemini-3.1-flash-image, gemini-3-pro-image 등)은
+       공식 가격표상 Free Tier가 모두 "Not available"이라 이 앱의 무료 키로는 쓸 수 없어 모델 목록에 넣지 않았다.
      - 무료 티어 제공 모델: gemini-3.8-flash, gemini-3.6-flash, gemini-3.5-flash-lite
+     - gemini 1.x·2.x(예: gemini-2.5-flash)는 신규 사용자에게 제공 종료 → 기본값·목록에서 항상 제외.
      - Gemini 3.6 이상은 샘플링 파라미터(창의성·확률 관련)를 무시하므로 아예 보내지 않는다.
      - 안전 설정은 건드리지 않고 Google 기본값을 그대로 쓴다.
      ========================================================================= */
@@ -459,13 +510,74 @@
   var MAX_INPUT_CHARS = 12000;   /* 한 번에 보낼 수 있는 입력 길이 */
   var MAX_STORED_MESSAGES = 200;
 
+  /* ======================= PURE-START (테스트 대상 순수 함수) ======================= */
+
+  /* 무료 티어에서 쓸 수 있는 모델 목록. 첫 항목이 기본값이다. */
   var DEFAULT_MODELS = [
     { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash' },
     { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash' },
     { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite' }
   ];
+  var PREFERRED_MODEL_ID = 'gemini-3.8-flash';
 
-  /* ======================= PURE-START (테스트 대상 순수 함수) ======================= */
+  /* 사진 첨부 설정 */
+  var MAX_IMAGES = 4;                  /* 한 번에 첨부할 수 있는 사진 수 */
+  var MAX_HISTORY_IMAGES = 8;          /* 요청에 담을 사진 수(최근 것부터) */
+  var MAX_IMAGE_EDGE = 1600;           /* 사진 긴 변 기준 리사이즈 크기(px) */
+  var IMAGE_QUALITY = 0.85;            /* JPEG 재인코딩 품질 */
+  var MAX_IMAGE_FILE_BYTES = 25 * 1024 * 1024;
+
+  /* gemini 1.x·2.x 계열과 gemini-pro/ultra, learnlm은 신규 사용자에게 제공이 끝나 요청하면 404가 난다.
+     기본값·모델 불러오기 목록·저장된 설정 어디에서도 쓰지 않도록 항상 걸러 낸다. */
+  function isDeprecatedModel(id) {
+    var s = String(id == null ? '' : id).replace(/^models\//, '').toLowerCase();
+    if (!s) return false;
+    if (/^gemini-(pro|ultra)(-|$)/.test(s)) return true;
+    if (/^learnlm(-|$)/.test(s)) return true;
+    var m = /^gemini-(\d+)(?:\.(\d+))?/.exec(s);
+    if (m) return Number(m[1]) < 3;
+    return false;
+  }
+
+  function modelLabel(id) {
+    var s = String(id == null ? '' : id);
+    for (var i = 0; i < DEFAULT_MODELS.length; i++) {
+      if (DEFAULT_MODELS[i].id === s) return DEFAULT_MODELS[i].label;
+    }
+    return s;
+  }
+
+  /* 저장소·모델 목록에서 온 값을 정리한다.
+     - 폐기 모델(gemini-2.5-* 등)은 전부 제거
+     - 쓸 모델이 하나도 없으면 기본 목록으로 되돌림
+     - 선택된 모델이 폐기되었거나 비어 있으면 gemini-3.8-flash로 고정 */
+  function normalizeModelState(savedModel, savedModels) {
+    var models = [];
+    var seen = {};
+    var list = Array.isArray(savedModels) ? savedModels : [];
+    var i;
+    for (i = 0; i < list.length; i++) {
+      var m = list[i];
+      var id = m && m.id ? String(m.id).replace(/^models\//, '') : '';
+      if (!id || isDeprecatedModel(id) || seen[id]) continue;
+      seen[id] = true;
+      models.push({ id: id, label: m.label ? String(m.label) : modelLabel(id) });
+    }
+    if (!models.length) {
+      models = DEFAULT_MODELS.slice();
+      seen = {};
+      for (i = 0; i < models.length; i++) seen[models[i].id] = true;
+    }
+    var requested = savedModel ? String(savedModel).replace(/^models\//, '') : '';
+    var model = requested;
+    var replaced = false;
+    if (!model || isDeprecatedModel(model)) {
+      model = PREFERRED_MODEL_ID;
+      replaced = !!requested && requested !== model;
+    }
+    if (!seen[model]) models.unshift({ id: model, label: modelLabel(model) });
+    return { model: model, models: models, replaced: replaced, previous: requested };
+  }
 
   function escapeHtml(value) {
     return String(value == null ? '' : value)
@@ -476,20 +588,58 @@
       .replace(/'/g, '&#39;');
   }
 
-  /* 대화 배열에서 API로 보낼 최근 구간만 남긴다. (에러 말풍선 제외, user로 시작) */
-  function trimHistory(messages, maxTurns) {
+  /* 대화 배열에서 API로 보낼 최근 구간만 남긴다. (에러 말풍선 제외, user로 시작)
+     사진은 최근 메시지부터 MAX_HISTORY_IMAGES 장까지만 담는다. */
+  function trimHistory(messages, maxTurns, maxImages) {
     var limit = Math.max(2, (maxTurns || MAX_TURNS) * 2);
     var src = [];
     var i;
     for (i = 0; i < (messages || []).length; i++) {
       var m = messages[i];
-      if (!m || !m.text) continue;
+      var images = m && Array.isArray(m.images) ? m.images : [];
+      if (!m || (!m.text && !images.length)) continue;
       if (m.role !== 'user' && m.role !== 'model') continue;
-      src.push({ role: m.role, text: String(m.text) });
+      src.push({ role: m.role, text: String(m.text == null ? '' : m.text), images: images });
     }
     var start = Math.max(0, src.length - limit);
     while (start < src.length && src[start].role !== 'user') start++;
-    return src.slice(start);
+    var out = src.slice(start);
+    var budget = maxImages == null ? MAX_HISTORY_IMAGES : maxImages;
+    for (i = out.length - 1; i >= 0; i--) {
+      if (!out[i].images.length) continue;
+      if (budget <= 0 || out[i].images.length > budget) {
+        out[i] = { role: out[i].role, text: out[i].text, images: [] };
+        continue;
+      }
+      budget -= out[i].images.length;
+    }
+    return out;
+  }
+
+  /* 한 메시지의 text·사진 → API parts. 비어 있으면 빈 배열(그 메시지는 보내지 않음). */
+  function buildParts(text, images) {
+    var parts = [];
+    var list = Array.isArray(images) ? images : [];
+    var i;
+    for (i = 0; i < list.length; i++) {
+      var img = list[i];
+      if (!img || !img.data || !img.mimeType) continue;
+      parts.push({ inlineData: { mimeType: String(img.mimeType), data: String(img.data) } });
+    }
+    var t = String(text == null ? '' : text);
+    if (t) parts.push({ text: t });
+    return parts;
+  }
+
+  /* 사진을 긴 변 maxEdge 이하로 줄일 때의 크기. 작으면 그대로 둔다. */
+  function clampImageSize(width, height, maxEdge) {
+    var w = Math.max(1, Math.round(Number(width) || 0));
+    var h = Math.max(1, Math.round(Number(height) || 0));
+    var edge = Math.max(64, Number(maxEdge) || MAX_IMAGE_EDGE);
+    var longest = Math.max(w, h);
+    if (longest <= edge) return { width: w, height: h, scaled: false };
+    var ratio = edge / longest;
+    return { width: Math.max(1, Math.round(w * ratio)), height: Math.max(1, Math.round(h * ratio)), scaled: true };
   }
 
   function buildRequestBody(messages, systemPrompt) {
@@ -497,10 +647,12 @@
     var list = messages || [];
     for (var i = 0; i < list.length; i++) {
       var m = list[i];
-      if (!m || !m.text) continue;
+      if (!m) continue;
+      var parts = buildParts(m.text, m.images);
+      if (!parts.length) continue;
       contents.push({
         role: m.role === 'model' ? 'model' : 'user',
-        parts: [{ text: String(m.text) }]
+        parts: parts
       });
     }
     var body = { contents: contents };
@@ -631,6 +783,7 @@
       var id = String(m.name).replace(/^models\//, '');
       if (seen[id]) continue;
       if (/(embedding|aqa|imagen|veo|tts|transcribe|live|native-audio|image)/i.test(id)) continue;
+      if (isDeprecatedModel(id)) continue;   /* gemini-2.5-* 등 폐기 모델은 목록에 넣지 않는다 */
       seen[id] = true;
       var label = m.displayName ? String(m.displayName) : id;
       out.push({ id: id, label: label });
@@ -797,6 +950,7 @@
     messages: []
   };
   var storageAvailable = true;
+  var modelSwitchedFrom = '';   /* 저장돼 있던 폐기 모델을 3.8 Flash로 바꾼 경우 그 이름 */
 
   function storageGet(key) {
     try { return window.localStorage.getItem(key); } catch (e) { return null; }
@@ -815,8 +969,16 @@
     try { saved = JSON.parse(raw); } catch (e) { return; }
     if (!saved || typeof saved !== 'object') return;
     if (typeof saved.apiKey === 'string') state.apiKey = saved.apiKey;
-    if (typeof saved.model === 'string' && saved.model) state.model = saved.model;
-    if (Array.isArray(saved.models) && saved.models.length) state.models = saved.models;
+    /* 예전 버전이 저장해 둔 폐기 모델(gemini-2.5-flash 등)은 gemini-3.8-flash로 되돌린다. */
+    var modelStateChanged = false;
+    if (typeof saved.model === 'string' || Array.isArray(saved.models)) {
+      var normalized = normalizeModelState(saved.model, saved.models);
+      state.model = normalized.model;
+      state.models = normalized.models;
+      if (normalized.replaced) modelSwitchedFrom = normalized.previous;
+      modelStateChanged = normalized.replaced ||
+        JSON.stringify(normalized.models) !== JSON.stringify(saved.models || []);
+    }
     if (typeof saved.systemPrompt === 'string') state.systemPrompt = saved.systemPrompt;
     if (saved.theme === 'light' || saved.theme === 'dark' || saved.theme === 'auto') state.theme = saved.theme;
     if (typeof saved.streaming === 'boolean') state.streaming = saved.streaming;
@@ -825,6 +987,8 @@
         return m && typeof m.text === 'string' && (m.role === 'user' || m.role === 'model');
       }).slice(-MAX_STORED_MESSAGES);
     }
+    /* 정리된 모델 상태를 다시 저장해, 다음에 열 때 같은 문제가 반복되지 않게 한다. */
+    if (modelStateChanged) saveState();
   }
 
   function saveState() {
@@ -835,7 +999,16 @@
       systemPrompt: state.systemPrompt,
       theme: state.theme,
       streaming: state.streaming,
-      messages: state.messages.slice(-MAX_STORED_MESSAGES),
+      messages: state.messages.slice(-MAX_STORED_MESSAGES).map(function (m) {
+        if (!m || !Array.isArray(m.images) || !m.images.length) return m;
+        /* 사진 원본은 저장 용량을 크게 먹으므로 담지 않고 개수만 남긴다. */
+        return {
+          role: m.role,
+          text: m.text,
+          ts: m.ts,
+          images: m.images.map(function (img) { return { mimeType: img && img.mimeType ? img.mimeType : '', omitted: true }; })
+        };
+      }),
       savedAt: Date.now()
     };
     var ok = false;
@@ -854,6 +1027,10 @@
   var promptEl = $('prompt');
   var sendBtn = $('sendBtn');
   var hintEl = $('hint');
+  var composerEl = $('composer');
+  var attachBtn = $('attachBtn');
+  var attachStripEl = $('attachStrip');
+  var fileInput = $('fileInput');
   var statusEl = $('statusText');
   var modelSelect = $('modelSelect');
   var settingsPanel = $('settingsPanel');
@@ -941,6 +1118,132 @@
     }
   }
 
+  /* ---------------- 사진 첨부 ---------------- */
+  var pendingImages = [];   /* 아직 보내지 않은 사진 */
+
+  function flashHint(text) {
+    hintEl.textContent = text;
+    if (flashHint.timer) clearTimeout(flashHint.timer);
+    flashHint.timer = setTimeout(function () {
+      flashHint.timer = null;
+      updateHint();
+    }, 4000);
+  }
+
+  function readFileAsDataUrl(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () { resolve(String(reader.result || '')); };
+      reader.onerror = function () { reject(new Error('read failed')); };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function loadImageElement(src) {
+    return new Promise(function (resolve, reject) {
+      var img = new Image();
+      img.onload = function () { resolve(img); };
+      img.onerror = function () { reject(new Error('decode failed')); };
+      img.src = src;
+    });
+  }
+
+  function removePendingImage(id) {
+    for (var i = 0; i < pendingImages.length; i++) {
+      if (pendingImages[i].id === id) { pendingImages.splice(i, 1); break; }
+    }
+    renderPendingImages();
+    syncSendButton();
+  }
+
+  function renderPendingImages() {
+    if (!attachStripEl) return;
+    attachStripEl.innerHTML = '';
+    attachStripEl.hidden = pendingImages.length === 0;
+    for (var i = 0; i < pendingImages.length; i++) {
+      var item = pendingImages[i];
+      var box = document.createElement('div');
+      box.className = 'attach-item';
+      if (item.loading) {
+        var wait = document.createElement('div');
+        wait.className = 'loading';
+        wait.textContent = '…';
+        box.appendChild(wait);
+      } else {
+        var img = document.createElement('img');
+        img.src = 'data:' + item.mimeType + ';base64,' + item.data;
+        img.alt = '첨부 사진 ' + (i + 1);
+        box.appendChild(img);
+      }
+      var x = document.createElement('button');
+      x.type = 'button';
+      x.className = 'attach-x';
+      x.textContent = '×';
+      x.setAttribute('aria-label', '사진 빼기');
+      (function (id) {
+        x.addEventListener('click', function () { removePendingImage(id); });
+      })(item.id);
+      box.appendChild(x);
+      attachStripEl.appendChild(box);
+    }
+  }
+
+  /* 고른 사진을 전송하기 좋은 크기(긴 변 1600px, JPEG)로 줄여 담는다. */
+  function addImageFile(file) {
+    if (!file) return;
+    if (!/^image\//i.test(String(file.type || ''))) { flashHint('사진 파일만 첨부할 수 있어요.'); return; }
+    if (pendingImages.length >= MAX_IMAGES) { flashHint('사진은 한 번에 ' + MAX_IMAGES + '장까지 첨부할 수 있어요.'); return; }
+    if (file.size && file.size > MAX_IMAGE_FILE_BYTES) { flashHint('사진이 너무 큽니다. 25MB 이하 사진을 골라 주세요.'); return; }
+
+    var item = { id: 'img' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), loading: true };
+    pendingImages.push(item);
+    renderPendingImages();
+
+    readFileAsDataUrl(file).then(function (dataUrl) {
+      return loadImageElement(dataUrl);
+    }).then(function (img) {
+      var size = clampImageSize(img.naturalWidth || img.width, img.naturalHeight || img.height, MAX_IMAGE_EDGE);
+      var canvas = document.createElement('canvas');
+      canvas.width = size.width;
+      canvas.height = size.height;
+      var ctx = canvas.getContext ? canvas.getContext('2d') : null;
+      if (!ctx) throw new Error('canvas unsupported');
+      ctx.fillStyle = '#ffffff';   /* JPEG라 투명 영역은 흰색으로 */
+      ctx.fillRect(0, 0, size.width, size.height);
+      ctx.drawImage(img, 0, 0, size.width, size.height);
+      var out = canvas.toDataURL('image/jpeg', IMAGE_QUALITY);
+      var comma = out.indexOf(',');
+      var base64 = comma >= 0 ? out.slice(comma + 1) : '';
+      if (!base64) throw new Error('empty image');
+      item.mimeType = 'image/jpeg';
+      item.data = base64;
+      item.width = size.width;
+      item.height = size.height;
+      item.loading = false;
+      renderPendingImages();
+      syncSendButton();
+    }).catch(function () {
+      removePendingImage(item.id);
+      flashHint('이 사진은 브라우저에서 열 수 없어요. 사진 앱에서 JPEG로 저장한 뒤 다시 골라 주세요.');
+    });
+  }
+
+  function addImageFiles(files) {
+    if (!files || !files.length) return;
+    for (var i = 0; i < files.length; i++) {
+      if (pendingImages.length >= MAX_IMAGES) {
+        flashHint('사진은 한 번에 ' + MAX_IMAGES + '장까지 첨부할 수 있어요.');
+        break;
+      }
+      addImageFile(files[i]);
+    }
+  }
+
+  function clearPendingImages() {
+    pendingImages = [];
+    renderPendingImages();
+  }
+
   /* ---------------- 말풍선 ---------------- */
   function buildWelcome() {
     var wrap = document.createElement('div');
@@ -961,11 +1264,34 @@
     html +=
       '<div class="chips">' +
       '<button class="chip" type="button" data-fill="요즘 읽을 만한 책 세 권만 추천해 줘.">책 추천</button>' +
+      '<button class="chip" type="button" data-attach="1">사진으로 질문</button>' +
       '<button class="chip" type="button" data-fill="이 코드가 왜 느린지 알려 줘: ">코드 질문</button>' +
       '<button class="chip" type="button" data-fill="내일 하루 일정 짜는 걸 도와줘.">일정 정리</button>' +
       '</div>';
     wrap.innerHTML = html;
     return wrap;
+  }
+
+  function buildImageGrid(images) {
+    var grid = document.createElement('div');
+    grid.className = 'attach-grid';
+    for (var i = 0; i < images.length; i++) {
+      var img = images[i];
+      if (img && img.data && img.mimeType) {
+        var el = document.createElement('img');
+        el.className = 'attach-img';
+        el.src = 'data:' + img.mimeType + ';base64,' + img.data;
+        el.alt = '첨부한 사진 ' + (i + 1);
+        el.loading = 'lazy';
+        grid.appendChild(el);
+      } else {
+        var chip = document.createElement('div');
+        chip.className = 'attach-missing';
+        chip.textContent = '사진 (다시 열면 표시되지 않아요)';
+        grid.appendChild(chip);
+      }
+    }
+    return grid;
   }
 
   function appendMessage(msg) {
@@ -990,6 +1316,8 @@
     } else {
       body.innerHTML = renderMarkdown(msg.text);
     }
+
+    if (msg.images && msg.images.length) bubble.appendChild(buildImageGrid(msg.images));
 
     bubble.appendChild(body);
     if (role === 'error') {
@@ -1079,6 +1407,10 @@
     var node = ev.target;
     if (node && node.id === 'welcomeOpenSettings') { openSettings(); return; }
     if (node && node.classList && node.classList.contains('chip')) {
+      if (node.getAttribute('data-attach')) {
+        if (fileInput) fileInput.click();
+        return;
+      }
       var fill = node.getAttribute('data-fill');
       if (fill) {
         promptEl.value = fill;
@@ -1107,8 +1439,52 @@
     }
     sendBtn.classList.remove('stop');
     sendBtn.textContent = '\u2191';
-    sendBtn.disabled = promptEl.value.trim().length === 0;
+    sendBtn.disabled = promptEl.value.trim().length === 0 && pendingImages.length === 0;
     sendBtn.setAttribute('aria-label', '전송');
+  }
+
+  if (attachBtn) {
+    attachBtn.addEventListener('click', function () {
+      if (fileInput) fileInput.click();
+    });
+  }
+  if (fileInput) {
+    fileInput.addEventListener('change', function () {
+      addImageFiles(fileInput.files);
+      fileInput.value = '';
+    });
+  }
+
+  /* 맥북: 복사한 사진을 그대로 붙여넣기(Cmd+V) */
+  document.addEventListener('paste', function (ev) {
+    var items = ev.clipboardData && ev.clipboardData.items;
+    if (!items || !items.length) return;
+    var files = [];
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].kind === 'file' && /^image\//i.test(String(items[i].type || ''))) {
+        var f = items[i].getAsFile ? items[i].getAsFile() : null;
+        if (f) files.push(f);
+      }
+    }
+    if (!files.length) return;
+    ev.preventDefault();
+    addImageFiles(files);
+  });
+
+  /* 맥북: 사진 파일을 입력창 위에 끌어다 놓기 */
+  if (composerEl) {
+    composerEl.addEventListener('dragover', function (ev) {
+      if (!ev.dataTransfer) return;
+      ev.preventDefault();
+      composerEl.classList.add('dragover');
+    });
+    composerEl.addEventListener('dragleave', function () { composerEl.classList.remove('dragover'); });
+    composerEl.addEventListener('drop', function (ev) {
+      composerEl.classList.remove('dragover');
+      if (!ev.dataTransfer) return;
+      ev.preventDefault();
+      addImageFiles(ev.dataTransfer.files);
+    });
   }
 
   promptEl.addEventListener('input', function () {
@@ -1241,6 +1617,7 @@
     state.streaming = true;
     state.messages = [];
     storageRemove(STORE_KEY);
+    clearPendingImages();
     apiKeyInput.value = '';
     systemPromptInput.value = '';
     streamToggle.checked = true;
@@ -1255,6 +1632,7 @@
   $('newChatBtn').addEventListener('click', function () {
     if (state.messages.length && !window.confirm('지금 대화를 지우고 새로 시작할까요?')) return;
     state.messages = [];
+    clearPendingImages();
     saveState();
     renderAll();
     promptEl.value = '';
@@ -1290,8 +1668,16 @@
         modelNoteEl.textContent = '이 키로 쓸 수 있는 텍스트 모델을 찾지 못했습니다. 기본 목록을 그대로 씁니다.';
         return;
       }
-      state.models = list;
-      if (!list.some(function (m) { return m.id === state.model; })) state.model = list[0].id;
+      /* 지금 쓰는 모델이 목록에 있으면 유지하고, 없으면 gemini-3.8-flash를 먼저 고른다. */
+      var keep = '';
+      var i;
+      for (i = 0; i < list.length; i++) if (list[i].id === state.model) { keep = state.model; break; }
+      if (!keep) {
+        for (i = 0; i < list.length; i++) if (list[i].id === PREFERRED_MODEL_ID) { keep = PREFERRED_MODEL_ID; break; }
+      }
+      var picked = normalizeModelState(keep || list[0].id, list);
+      state.models = picked.models;
+      state.model = picked.model;
       renderModelSelect();
       saveState();
       updateStatus();
@@ -1328,7 +1714,12 @@
 
   function send() {
     var text = promptEl.value.replace(/\s+$/, '');
-    if (!text || busy) return;
+    if (busy) return;
+    if (!text && !pendingImages.length) return;
+    if (pendingImages.length && !text && pendingImages.some(function (img) { return img.loading; })) {
+      flashHint('사진을 준비하는 중이에요. 잠시만 기다려 주세요.');
+      return;
+    }
     if (text.length > MAX_INPUT_CHARS) {
       window.alert('한 번에 보낼 수 있는 길이를 넘었습니다. (' + MAX_INPUT_CHARS.toLocaleString('ko-KR') + '자까지)');
       return;
@@ -1342,8 +1733,10 @@
     removeLastError();
     if (!state.messages.length) messagesEl.innerHTML = '';
 
-    state.messages.push({ role: 'user', text: text, ts: Date.now() });
+    var images = pendingImages.filter(function (img) { return img && !img.loading && img.data; });
+    state.messages.push({ role: 'user', text: text, images: images, ts: Date.now() });
     appendMessage(state.messages[state.messages.length - 1]);
+    clearPendingImages();
     promptEl.value = '';
     autosize();
     syncSendButton();
@@ -1359,6 +1752,15 @@
 
   function generate() {
     if (busy) return;
+    /* 어떤 경로로든 폐기 모델이 남아 있으면 요청을 보내기 전에 3.8 Flash로 되돌린다. */
+    if (!state.model || isDeprecatedModel(state.model)) {
+      var fixed = normalizeModelState('', state.models);
+      state.model = fixed.model;
+      state.models = fixed.models;
+      renderModelSelect();
+      updateStatus();
+      saveState();
+    }
     var history = trimHistory(state.messages, MAX_TURNS);
     if (!history.length) return;
 
@@ -1551,6 +1953,9 @@
   function boot() {
     loadState();
     renderModelSelect();
+    if (modelSwitchedFrom) {
+      modelNoteEl.textContent = '저장돼 있던 ' + modelSwitchedFrom + ' 모델은 더 이상 제공되지 않아 Gemini 3.8 Flash로 바꿨습니다.';
+    }
     streamToggle.checked = state.streaming;
     applyTheme();
     updateStorageNote();
