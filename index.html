@@ -224,6 +224,19 @@
     position: relative; z-index: 5;
   }
   .brand { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1 1 auto; }
+
+  /* 스펙큘러 엣지: 유리 표면에 빛이 맺히는 1px 그라데이션 테두리 */
+  .topbar::after, .composer::after, .panel::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px;
+    background: linear-gradient(150deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.22) 28%, rgba(255, 255, 255, 0) 55%, rgba(255, 255, 255, 0.55) 100%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude;
+    pointer-events: none; opacity: 0.85;
+  }
+  html[data-theme="dark"] .topbar::after, html[data-theme="dark"] .composer::after, html[data-theme="dark"] .panel::after {
+    background: linear-gradient(150deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.12) 30%, rgba(255, 255, 255, 0) 58%, rgba(255, 255, 255, 0.26) 100%);
+    opacity: 0.9;
+  }
   .logo {
     flex: 0 0 auto; width: 32px; height: 32px; border-radius: 10px;
     display: flex; align-items: center; justify-content: center;
